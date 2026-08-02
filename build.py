@@ -7,6 +7,7 @@ dbt binary (which needs network access to install).
 
 Each .sql file is expected to do `CREATE TABLE <name> AS SELECT ...`
 matching its filename.
+
 """
 import sqlite3
 import csv
