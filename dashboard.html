@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SaaS Product Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#F7F8FA;
+    --surface:#FFFFFF;
+    --border:#E4E7EC;
+    --text:#101828;
+    --text-soft:#667085;
+    --indigo:#4F46E5;
+    --teal:#0E9384;
+    --red:#F04438;
+    --amber:#F79009;
+    --blue:#2E90FA;
+    --purple:#7A5AF8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    padding:32px;
+  }
+  .num{ font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums; }
+
+  header{ margin-bottom:28px; }
+  header h1{ font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.01em; }
+  header p{ margin:0; color:var(--text-soft); font-size:13px; }
+  .assumptions{
+    margin-top:10px; padding:8px 12px; background:#EEF2FF; border:1px solid #C7D2FE;
+    border-radius:8px; font-size:12px; color:#3730A3; display:inline-block;
+  }
+
+  .kpi-grid{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-bottom:28px;
+  }
+  .kpi-card{
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px;
+  }
+  .kpi-label{ font-size:12px; color:var(--text-soft); font-weight:500; margin-bottom:8px; }
+  .kpi-value{ font-size:26px; font-weight:700; }
+  .kpi-sub{ font-size:12px; color:var(--text-soft); margin-top:4px; }
+  .accent-indigo{ color:var(--indigo); }
+  .accent-red{ color:var(--red); }
+  .accent-teal{ color:var(--teal); }
+
+  section{
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px 22px; margin-bottom:20px;
+  }
+  section h2{ font-size:15px; font-weight:600; margin:0 0 4px; }
+  section .subtitle{ font-size:12px; color:var(--text-soft); margin:0 0 16px; }
+
+  .two-col{ display:grid; grid-template-columns:1.1fr 1fr; gap:20px; }
+
+  /* Funnel */
+  .funnel{ display:flex; flex-direction:column; gap:10px; }
+  .funnel-row{ display:flex; align-items:center; gap:12px; }
+  .funnel-label{ width:110px; font-size:12px; color:var(--text-soft); text-align:right; flex-shrink:0; }
+  .funnel-track{ flex:1; background:#F2F4F7; border-radius:6px; height:34px; position:relative; }
+  .funnel-fill{
+    height:100%; border-radius:6px; display:flex; align-items:center; padding:0 12px;
+    color:white; font-weight:600; font-size:13px; white-space:nowrap;
+    transition:width .6s ease;
+  }
+  .funnel-drop{ width:70px; font-size:11px; color:var(--red); flex-shrink:0; }
+
+  /* Cohort heatmap */
+  table.cohort{ border-collapse:collapse; width:100%; font-size:12px; }
+  table.cohort th{ text-align:left; padding:6px 8px; color:var(--text-soft); font-weight:500; }
+  table.cohort td{ padding:0; text-align:center; }
+  .cell{
+    margin:2px; padding:10px 6px; border-radius:6px; font-weight:600; color:white;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .cell.empty{ background:#F2F4F7; color:var(--text-soft); font-weight:400; }
+  .cohort-month{ font-weight:600; padding:8px; white-space:nowrap; }
+
+  /* Channel table */
+  table.channels{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.channels th{
+    text-align:left; padding:8px 10px; border-bottom:1px solid var(--border);
+    color:var(--text-soft); font-weight:500; font-size:12px;
+  }
+  table.channels td{ padding:9px 10px; border-bottom:1px solid var(--border); }
+  .swatch{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; }
+  .ratio-good{ color:var(--teal); font-weight:600; }
+  .ratio-bad{ color:var(--red); font-weight:600; }
+
+  canvas{ max-height:280px; }
+
+  footer{ text-align:center; color:var(--text-soft); font-size:11px; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SaaS Product Analytics — Executive Dashboard</h1>
+  <p>Signup → activation → subscription → retention, across acquisition channels · Jan–Mar 2026</p>
+  <div class="assumptions">Synthetic dataset: 500 signups · 3 months · 5 channels (Organic, Paid Search, Paid Social, Referral, Email)</div>
+</header>
+
+<div class="kpi-grid" id="kpiGrid"></div>
+
+<section>
+  <h2>Conversion funnel</h2>
+  <p class="subtitle">Signup → Activated (used a core feature within 7 days) → Subscribed → Retained past 30 days</p>
+  <div class="funnel" id="funnel"></div>
+</section>
+
+<div class="two-col">
+  <section>
+    <h2>Daily / Weekly / Monthly Active Users</h2>
+    <p class="subtitle">Distinct users active per day, trailing 7-day (WAU) and 30-day (MAU) windows</p>
+    <canvas id="activityChart"></canvas>
+  </section>
+
+  <section>
+    <h2>Cohort retention</h2>
+    <p class="subtitle">% of each signup-month cohort still active in later months</p>
+    <div id="cohortHeatmap"></div>
+  </section>
+</div>
+
+<section>
+  <h2>Channel performance — LTV vs. CAC</h2>
+  <p class="subtitle">Which acquisition channel actually pays for itself</p>
+  <div class="two-col">
+    <canvas id="ltvCacChart"></canvas>
+    <table class="channels" id="channelTable"></table>
+  </div>
+</section>
+
+<footer>Built from raw events → staging → intermediate → mart (star schema) → metrics. See narrative.md for the business read.</footer>
+
+<script>
+const DATA = {
+  "dau_wau_mau": [
+    {
+      "date": "2026-01-01",
+      "wau": 5,
+      "mau": 5,
+      "dau": 5
+    },
+    {
+      "date": "2026-01-02",
+      "wau": 12,
+      "mau": 12,
+      "dau": 8
+    },
+    {
+      "date": "2026-01-03",
+      "wau": 22,
+      "mau": 22,
+      "dau": 16
+    },
+    {
+      "date": "2026-01-04",
+      "wau": 25,
+      "mau": 25,
+      "dau": 5
+    },
+    {
+      "date": "2026-01-05",
+      "wau": 33,
+      "mau": 33,
+      "dau": 13
+    },
+    {
+      "date": "2026-01-06",
+      "wau": 41,
+      "mau": 41,
+      "dau": 12
+    },
+    {
+      "date": "2026-01-07",
+      "wau": 44,
+      "mau": 46,
+      "dau": 12
+    },
+    {
+      "date": "2026-01-08",
+      "wau": 53,
+      "mau": 56,
+      "dau": 18
+    },
+    {
+      "date": "2026-01-09",
+      "wau": 50,
+      "mau": 61,
+      "dau": 15
+    },
+    {
+      "date": "2026-01-10",
+      "wau": 54,
+      "mau": 65,
+      "dau": 12
+    },
+    {
+      "date": "2026-01-11",
+      "wau": 53,
+      "mau": 70,
+      "dau": 14
+    },
+    {
+      "date": "2026-01-12",
+      "wau": 56,
+      "mau": 78,
+      "dau": 24
+    },
+    {
+      "date": "2026-01-13",
+      "wau": 61,
+      "mau": 86,
+      "dau": 17
+    },
+    {
+      "date": "2026-01-14",
+      "wau": 60,
+      "mau": 90,
+      "dau": 14
+    },
+    {
+      "date": "2026-01-15",
+      "wau": 63,
+      "mau": 97,
+      "dau": 12
+    },
+    {
+      "date": "2026-01-16",
+      "wau": 68,
+      "mau": 103,
+      "dau": 14
+    },
+    {
+      "date": "2026-01-17",
+      "wau": 72,
+      "mau": 109,
+      "dau": 16
+    },
+    {
+      "date": "2026-01-18",
+      "wau": 68,
+      "mau": 115,
+      "dau": 17
+    },
+    {
+      "date": "2026-01-19",
+      "wau": 63,
+      "mau": 117,
+      "dau": 16
+    },
+    {
+      "date": "2026-01-20",
+      "wau": 65,
+      "mau": 121,
+      "dau": 23
+    },
+    {
+      "date": "2026-01-21",
+      "wau": 63,
+      "mau": 123,
+      "dau": 18
+    },
+    {
+      "date": "2026-01-22",
+      "wau": 66,
+      "mau": 127,
+      "dau": 16
+    },
+    {
+      "date": "2026-01-23",
+      "wau": 65,
+      "mau": 130,
+      "dau": 14
+    },
+    {
+      "date": "2026-01-24",
+      "wau": 65,
+      "mau": 133,
+      "dau": 17
+    },
+    {
+      "date": "2026-01-25",
+      "wau": 73,
+      "mau": 140,
+      "dau": 19
+    },
+    {
+      "date": "2026-01-26",
+      "wau": 69,
+      "mau": 144,
+      "dau": 16
+    },
+    {
+      "date": "2026-01-27",
+      "wau": 78,
+      "mau": 155,
+      "dau": 28
+    },
+    {
+      "date": "2026-01-28",
+      "wau": 74,
+      "mau": 157,
+      "dau": 18
+    },
+    {
+      "date": "2026-01-29",
+      "wau": 80,
+      "mau": 164,
+      "dau": 18
+    },
+    {
+      "date": "2026-01-30",
+      "wau": 83,
+      "mau": 166,
+      "dau": 20
+    },
+    {
+      "date": "2026-01-31",
+      "wau": 80,
+      "mau": 169,
+      "dau": 22
+    },
+    {
+      "date": "2026-02-01",
+      "wau": 82,
+      "mau": 169,
+      "dau": 27
+    },
+    {
+      "date": "2026-02-02",
+      "wau": 84,
+      "mau": 171,
+      "dau": 24
+    },
+    {
+      "date": "2026-02-03",
+      "wau": 84,
+      "mau": 169,
+      "dau": 19
+    },
+    {
+      "date": "2026-02-04",
+      "wau": 86,
+      "mau": 170,
+      "dau": 21
+    },
+    {
+      "date": "2026-02-05",
+      "wau": 89,
+      "mau": 175,
+      "dau": 24
+    },
+    {
+      "date": "2026-02-06",
+      "wau": 85,
+      "mau": 176,
+      "dau": 24
+    },
+    {
+      "date": "2026-02-07",
+      "wau": 84,
+      "mau": 178,
+      "dau": 25
+    },
+    {
+      "date": "2026-02-08",
+      "wau": 92,
+      "mau": 188,
+      "dau": 30
+    },
+    {
+      "date": "2026-02-09",
+      "wau": 101,
+      "mau": 192,
+      "dau": 29
+    },
+    {
+      "date": "2026-02-10",
+      "wau": 114,
+      "mau": 191,
+      "dau": 36
+    },
+    {
+      "date": "2026-02-11",
+      "wau": 109,
+      "mau": 192,
+      "dau": 23
+    },
+    {
+      "date": "2026-02-12",
+      "wau": 114,
+      "mau": 198,
+      "dau": 30
+    },
+    {
+      "date": "2026-02-13",
+      "wau": 115,
+      "mau": 196,
+      "dau": 22
+    },
+    {
+      "date": "2026-02-14",
+      "wau": 114,
+      "mau": 197,
+      "dau": 27
+    },
+    {
+      "date": "2026-02-15",
+      "wau": 113,
+      "mau": 201,
+      "dau": 28
+    },
+    {
+      "date": "2026-02-16",
+      "wau": 113,
+      "mau": 209,
+      "dau": 38
+    },
+    {
+      "date": "2026-02-17",
+      "wau": 119,
+      "mau": 214,
+      "dau": 35
+    },
+    {
+      "date": "2026-02-18",
+      "wau": 131,
+      "mau": 222,
+      "dau": 40
+    },
+    {
+      "date": "2026-02-19",
+      "wau": 137,
+      "mau": 228,
+      "dau": 32
+    },
+    {
+      "date": "2026-02-20",
+      "wau": 140,
+      "mau": 230,
+      "dau": 38
+    },
+    {
+      "date": "2026-02-21",
+      "wau": 146,
+      "mau": 240,
+      "dau": 35
+    },
+    {
+      "date": "2026-02-22",
+      "wau": 137,
+      "mau": 243,
+      "dau": 31
+    },
+    {
+      "date": "2026-02-23",
+      "wau": 140,
+      "mau": 245,
+      "dau": 41
+    },
+    {
+      "date": "2026-02-24",
+      "wau": 150,
+      "mau": 250,
+      "dau": 47
+    },
+    {
+      "date": "2026-02-25",
+      "wau": 148,
+      "mau": 251,
+      "dau": 29
+    },
+    {
+      "date": "2026-02-26",
+      "wau": 146,
+      "mau": 253,
+      "dau": 36
+    },
+    {
+      "date": "2026-02-27",
+      "wau": 151,
+      "mau": 256,
+      "dau": 42
+    },
+    {
+      "date": "2026-02-28",
+      "wau": 157,
+      "mau": 261,
+      "dau": 35
+    },
+    {
+      "date": "2026-03-01",
+      "wau": 151,
+      "mau": 264,
+      "dau": 38
+    },
+    {
+      "date": "2026-03-02",
+      "wau": 150,
+      "mau": 268,
+      "dau": 42
+    },
+    {
+      "date": "2026-03-03",
+      "wau": 151,
+      "mau": 273,
+      "dau": 31
+    },
+    {
+      "date": "2026-03-04",
+      "wau": 161,
+      "mau": 282,
+      "dau": 41
+    },
+    {
+      "date": "2026-03-05",
+      "wau": 152,
+      "mau": 284,
+      "dau": 38
+    },
+    {
+      "date": "2026-03-06",
+      "wau": 154,
+      "mau": 286,
+      "dau": 40
+    },
+    {
+      "date": "2026-03-07",
+      "wau": 151,
+      "mau": 291,
+      "dau": 38
+    },
+    {
+      "date": "2026-03-08",
+      "wau": 156,
+      "mau": 296,
+      "dau": 47
+    },
+    {
+      "date": "2026-03-09",
+      "wau": 161,
+      "mau": 295,
+      "dau": 43
+    },
+    {
+      "date": "2026-03-10",
+      "wau": 157,
+      "mau": 299,
+      "dau": 43
+    },
+    {
+      "date": "2026-03-11",
+      "wau": 155,
+      "mau": 298,
+      "dau": 42
+    },
+    {
+      "date": "2026-03-12",
+      "wau": 155,
+      "mau": 301,
+      "dau": 39
+    },
+    {
+      "date": "2026-03-13",
+      "wau": 163,
+      "mau": 307,
+      "dau": 47
+    },
+    {
+      "date": "2026-03-14",
+      "wau": 155,
+      "mau": 308,
+      "dau": 42
+    },
+    {
+      "date": "2026-03-15",
+      "wau": 157,
+      "mau": 308,
+      "dau": 41
+    },
+    {
+      "date": "2026-03-16",
+      "wau": 163,
+      "mau": 310,
+      "dau": 42
+    },
+    {
+      "date": "2026-03-17",
+      "wau": 169,
+      "mau": 308,
+      "dau": 38
+    },
+    {
+      "date": "2026-03-18",
+      "wau": 172,
+      "mau": 313,
+      "dau": 56
+    },
+    {
+      "date": "2026-03-19",
+      "wau": 166,
+      "mau": 312,
+      "dau": 27
+    },
+    {
+      "date": "2026-03-20",
+      "wau": 167,
+      "mau": 309,
+      "dau": 37
+    },
+    {
+      "date": "2026-03-21",
+      "wau": 166,
+      "mau": 311,
+      "dau": 50
+    },
+    {
+      "date": "2026-03-22",
+      "wau": 169,
+      "mau": 316,
+      "dau": 47
+    },
+    {
+      "date": "2026-03-23",
+      "wau": 181,
+      "mau": 320,
+      "dau": 46
+    },
+    {
+      "date": "2026-03-24",
+      "wau": 184,
+      "mau": 324,
+      "dau": 51
+    },
+    {
+      "date": "2026-03-25",
+      "wau": 193,
+      "mau": 328,
+      "dau": 56
+    },
+    {
+      "date": "2026-03-26",
+      "wau": 196,
+      "mau": 334,
+      "dau": 42
+    },
+    {
+      "date": "2026-03-27",
+      "wau": 206,
+      "mau": 344,
+      "dau": 68
+    },
+    {
+      "date": "2026-03-28",
+      "wau": 204,
+      "mau": 342,
+      "dau": 47
+    },
+    {
+      "date": "2026-03-29",
+      "wau": 199,
+      "mau": 345,
+      "dau": 38
+    },
+    {
+      "date": "2026-03-30",
+      "wau": 192,
+      "mau": 347,
+      "dau": 49
+    },
+    {
+      "date": "2026-03-31",
+      "wau": 197,
+      "mau": 355,
+      "dau": 67
+    },
+    {
+      "date": "2026-04-01",
+      "wau": 182,
+      "mau": 353,
+      "dau": 1
+    },
+    {
+      "date": "2026-04-02",
+      "wau": 150,
+      "mau": 346,
+      "dau": 8
+    },
+    {
+      "date": "2026-04-03",
+      "wau": 127,
+      "mau": 345,
+      "dau": 3
+    },
+    {
+      "date": "2026-04-04",
+      "wau": 108,
+      "mau": 341,
+      "dau": 4
+    },
+    {
+      "date": "2026-04-05",
+      "wau": 76,
+      "mau": 339,
+      "dau": 5
+    },
+    {
+      "date": "2026-04-07",
+      "wau": 19,
+      "mau": 331,
+      "dau": 1
+    }
+  ],
+  "activation_rate_overall": {
+    "signups": 500,
+    "activated": 304,
+    "activation_rate": 0.608
+  },
+  "activation_rate_by_channel": [
+    {
+      "channel": "Referral",
+      "signups": 78,
+      "activated": 59,
+      "activation_rate": 0.7564
+    },
+    {
+      "channel": "Organic",
+      "signups": 143,
+      "activated": 99,
+      "activation_rate": 0.6923
+    },
+    {
+      "channel": "Paid Search",
+      "signups": 126,
+      "activated": 72,
+      "activation_rate": 0.5714
+    },
+    {
+      "channel": "Paid Social",
+      "signups": 109,
+      "activated": 54,
+      "activation_rate": 0.4954
+    },
+    {
+      "channel": "Email",
+      "signups": 44,
+      "activated": 20,
+      "activation_rate": 0.4545
+    }
+  ],
+  "funnel": {
+    "signed_up": 500,
+    "activated": 304,
+    "subscribed": 109,
+    "retained_1mo": 109
+  },
+  "funnel_by_channel": [
+    {
+      "channel": "Organic",
+      "signed_up": 143,
+      "activated": 99,
+      "subscribed": 38,
+      "retained_1mo": 38
+    },
+    {
+      "channel": "Paid Search",
+      "signed_up": 126,
+      "activated": 72,
+      "subscribed": 22,
+      "retained_1mo": 22
+    },
+    {
+      "channel": "Paid Social",
+      "signed_up": 109,
+      "activated": 54,
+      "subscribed": 16,
+      "retained_1mo": 16
+    },
+    {
+      "channel": "Referral",
+      "signed_up": 78,
+      "activated": 59,
+      "subscribed": 29,
+      "retained_1mo": 29
+    },
+    {
+      "channel": "Email",
+      "signed_up": 44,
+      "activated": 20,
+      "subscribed": 4,
+      "retained_1mo": 4
+    }
+  ],
+  "cohort_retention": [
+    {
+      "signup_month": "2026-01-01",
+      "active_month": "2026-01-01",
+      "month_index": 0,
+      "retained_users": 172
+    },
+    {
+      "signup_month": "2026-01-01",
+      "active_month": "2026-02-01",
+      "month_index": 1,
+      "retained_users": 92
+    },
+    {
+      "signup_month": "2026-01-01",
+      "active_month": "2026-03-01",
+      "month_index": 2,
+      "retained_users": 98
+    },
+    {
+      "signup_month": "2026-02-01",
+      "active_month": "2026-02-01",
+      "month_index": 0,
+      "retained_users": 166
+    },
+    {
+      "signup_month": "2026-02-01",
+      "active_month": "2026-03-01",
+      "month_index": 1,
+      "retained_users": 100
+    },
+    {
+      "signup_month": "2026-03-01",
+      "active_month": "2026-03-01",
+      "month_index": 0,
+      "retained_users": 162
+    },
+    {
+      "signup_month": "2026-03-01",
+      "active_month": "2026-04-01",
+      "month_index": 1,
+      "retained_users": 20
+    }
+  ],
+  "cohort_sizes": [
+    {
+      "signup_month": "2026-01-01",
+      "cohort_size": 172
+    },
+    {
+      "signup_month": "2026-02-01",
+      "cohort_size": 166
+    },
+    {
+      "signup_month": "2026-03-01",
+      "cohort_size": 162
+    }
+  ],
+  "churn_overall": {
+    "total_subscriptions": 109,
+    "churned": 7,
+    "churn_rate": 0.0642
+  },
+  "churn_by_channel": [
+    {
+      "channel": "Email",
+      "total_subscriptions": 4,
+      "churned": 1,
+      "churn_rate": 0.25
+    },
+    {
+      "channel": "Organic",
+      "total_subscriptions": 38,
+      "churned": 4,
+      "churn_rate": 0.1053
+    },
+    {
+      "channel": "Paid Search",
+      "total_subscriptions": 22,
+      "churned": 1,
+      "churn_rate": 0.0455
+    },
+    {
+      "channel": "Referral",
+      "total_subscriptions": 29,
+      "churned": 1,
+      "churn_rate": 0.0345
+    },
+    {
+      "channel": "Paid Social",
+      "total_subscriptions": 16,
+      "churned": 0,
+      "churn_rate": 0.0
+    }
+  ],
+  "mrr_arr": {
+    "current_mrr": 3758.0,
+    "current_arr": 45096.0
+  },
+  "mrr_by_channel": [
+    {
+      "channel": "Organic",
+      "current_mrr": 1270.0
+    },
+    {
+      "channel": "Referral",
+      "current_mrr": 926.0
+    },
+    {
+      "channel": "Paid Search",
+      "current_mrr": 805.0
+    },
+    {
+      "channel": "Paid Social",
+      "current_mrr": 712.0
+    },
+    {
+      "channel": "Email",
+      "current_mrr": 45.0
+    }
+  ],
+  "ltv_cac_by_channel": [
+    {
+      "channel": "Organic",
+      "avg_cac": 5.0,
+      "avg_ltv": 54.88,
+      "ltv_cac_ratio": 10.98,
+      "paying_customers": 38
+    },
+    {
+      "channel": "Referral",
+      "avg_cac": 15.0,
+      "avg_ltv": 42.02,
+      "ltv_cac_ratio": 2.8,
+      "paying_customers": 29
+    },
+    {
+      "channel": "Email",
+      "avg_cac": 10.0,
+      "avg_ltv": 19.0,
+      "ltv_cac_ratio": 1.9,
+      "paying_customers": 4
+    },
+    {
+      "channel": "Paid Search",
+      "avg_cac": 45.0,
+      "avg_ltv": 66.85,
+      "ltv_cac_ratio": 1.49,
+      "paying_customers": 22
+    },
+    {
+      "channel": "Paid Social",
+      "avg_cac": 60.0,
+      "avg_ltv": 59.32,
+      "ltv_cac_ratio": 0.99,
+      "paying_customers": 16
+    }
+  ]
+};
+
+const CHANNEL_COLORS = {
+  "Organic": "#4F46E5",
+  "Paid Search": "#2E90FA",
+  "Paid Social": "#F79009",
+  "Referral": "#0E9384",
+  "Email": "#7A5AF8"
+};
+
+function fmtPct(x){ return (x*100).toFixed(1) + "%"; }
+function fmtUsd(x){ return "$" + Number(x).toLocaleString(undefined,{maximumFractionDigits:0}); }
+
+// ---------- KPI cards ----------
+function renderKPIs(){
+  const act = DATA.activation_rate_overall;
+  const funnel = DATA.funnel;
+  const churn = DATA.churn_overall;
+  const mrr = DATA.mrr_arr;
+
+  const cards = [
+    { label:"Total Signups", value: funnel.signed_up, sub:"Jan–Mar 2026", color:"accent-indigo" },
+    { label:"Activation Rate", value: fmtPct(act.activation_rate), sub:`${act.activated} of ${act.signups} activated`, color:"accent-indigo" },
+    { label:"Paid Conversion", value: fmtPct(funnel.subscribed/funnel.signed_up), sub:`${funnel.subscribed} paying customers`, color:"accent-indigo" },
+    { label:"Monthly Churn Rate", value: fmtPct(churn.churn_rate), sub:`${churn.churned} of ${churn.total_subscriptions} cancelled`, color:"accent-red" },
+    { label:"Current MRR / ARR", value: fmtUsd(mrr.current_mrr), sub:`${fmtUsd(mrr.current_arr)} ARR run-rate`, color:"accent-teal" },
+  ];
+
+  document.getElementById("kpiGrid").innerHTML = cards.map(c => `
+    <div class="kpi-card">
+      <div class="kpi-label">${c.label}</div>
+      <div class="kpi-value num ${c.color}">${c.value}</div>
+      <div class="kpi-sub">${c.sub}</div>
+    </div>
+  `).join("");
+}
+
+// ---------- Funnel ----------
+function renderFunnel(){
+  const f = DATA.funnel;
+  const stages = [
+    { label:"Signed up", value:f.signed_up, color:"#4F46E5" },
+    { label:"Activated", value:f.activated, color:"#2E90FA" },
+    { label:"Subscribed", value:f.subscribed, color:"#0E9384" },
+    { label:"Retained 30d+", value:f.retained_1mo, color:"#F79009" },
+  ];
+  const max = stages[0].value;
+  let html = "";
+  stages.forEach((s,i) => {
+    const pct = s.value/max;
+    let dropLabel = "";
+    if(i>0){
+      const prev = stages[i-1].value;
+      const convPct = (s.value/prev*100).toFixed(0);
+      dropLabel = `${convPct}% of prev`;
+    }
+    html += `
+      <div class="funnel-row">
+        <div class="funnel-label">${s.label}</div>
+        <div class="funnel-track">
+          <div class="funnel-fill num" style="width:${(pct*100).toFixed(1)}%; background:${s.color};">
+            ${s.value.toLocaleString()}
+          </div>
+        </div>
+        <div class="funnel-drop">${dropLabel}</div>
+      </div>
+    `;
+  });
+  document.getElementById("funnel").innerHTML = html;
+}
+
+// ---------- DAU/WAU/MAU chart ----------
+function renderActivityChart(){
+  const rows = DATA.dau_wau_mau;
+  const labels = rows.map(r => r.date);
+  new Chart(document.getElementById("activityChart"), {
+    type:"line",
+    data:{
+      labels,
+      datasets:[
+        { label:"MAU", data: rows.map(r=>r.mau), borderColor:"#4F46E5", backgroundColor:"transparent", tension:0.25, pointRadius:0, borderWidth:2 },
+        { label:"WAU", data: rows.map(r=>r.wau), borderColor:"#2E90FA", backgroundColor:"transparent", tension:0.25, pointRadius:0, borderWidth:2 },
+        { label:"DAU", data: rows.map(r=>r.dau), borderColor:"#F79009", backgroundColor:"transparent", tension:0.25, pointRadius:0, borderWidth:1.5 },
+      ]
+    },
+    options:{
+      responsive:true,
+      interaction:{ mode:"index", intersect:false },
+      plugins:{ legend:{ position:"top", labels:{ boxWidth:10, font:{size:11} } } },
+      scales:{
+        x:{ ticks:{ maxTicksLimit:6, font:{size:10} }, grid:{ display:false } },
+        y:{ ticks:{ font:{size:10} }, grid:{ color:"#F2F4F7" } }
+      }
+    }
+  });
+}
+
+// ---------- Cohort heatmap ----------
+function renderCohortHeatmap(){
+  const sizes = {}; DATA.cohort_sizes.forEach(r => sizes[r.signup_month]=r.cohort_size);
+  const months = DATA.cohort_sizes.map(r=>r.signup_month);
+  const maxIndex = Math.max(...DATA.cohort_retention.map(r=>r.month_index));
+
+  // build lookup: signup_month -> month_index -> retained_users
+  const lookup = {};
+  DATA.cohort_retention.forEach(r=>{
+    lookup[r.signup_month] = lookup[r.signup_month] || {};
+    lookup[r.signup_month][r.month_index] = r.retained_users;
+  });
+
+  function monthLabel(d){ return new Date(d+"T00:00:00").toLocaleString('en-US',{month:'short', year:'2-digit'}); }
+
+  let html = `<table class="cohort"><thead><tr><th>Cohort</th><th>Size</th>`;
+  for(let i=0;i<=maxIndex;i++) html += `<th>Month ${i}</th>`;
+  html += `</tr></thead><tbody>`;
+
+  months.forEach(m=>{
+    html += `<tr><td class="cohort-month">${monthLabel(m)}</td><td class="num">${sizes[m]}</td>`;
+    for(let i=0;i<=maxIndex;i++){
+      const retained = lookup[m] && lookup[m][i];
+      if(retained === undefined){
+        html += `<td><div class="cell empty">—</div></td>`;
+      } else {
+        const pct = retained / sizes[m];
+        // color intensity: indigo scaled by retention pct
+        const alpha = 0.25 + pct*0.75;
+        html += `<td><div class="cell" style="background:rgba(79,70,229,${alpha.toFixed(2)})">${(pct*100).toFixed(0)}%</div></td>`;
+      }
+    }
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById("cohortHeatmap").innerHTML = html;
+}
+
+// ---------- Channel LTV/CAC ----------
+function renderChannelSection(){
+  const rows = DATA.ltv_cac_by_channel;
+
+  new Chart(document.getElementById("ltvCacChart"), {
+    type:"bar",
+    data:{
+      labels: rows.map(r=>r.channel),
+      datasets:[
+        { label:"Avg CAC", data: rows.map(r=>r.avg_cac), backgroundColor:"#F04438" },
+        { label:"Avg LTV (to date)", data: rows.map(r=>r.avg_ltv), backgroundColor:"#0E9384" },
+      ]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{ position:"top", labels:{ boxWidth:10, font:{size:11} } } },
+      scales:{
+        x:{ ticks:{ font:{size:10} }, grid:{ display:false } },
+        y:{ ticks:{ font:{size:10} }, grid:{ color:"#F2F4F7" } }
+      }
+    }
+  });
+
+  let html = `<thead><tr><th>Channel</th><th>Signups</th><th>Activation</th><th>Churn</th><th>LTV:CAC</th></tr></thead><tbody>`;
+  const act = {}; DATA.activation_rate_by_channel.forEach(r=>act[r.channel]=r.activation_rate);
+  const churn = {}; DATA.churn_by_channel.forEach(r=>churn[r.channel]=r.churn_rate);
+  const signups = {}; DATA.funnel_by_channel.forEach(r=>signups[r.channel]=r.signed_up);
+
+  rows.forEach(r=>{
+    const ratioClass = r.ltv_cac_ratio >= 3 ? "ratio-good" : (r.ltv_cac_ratio < 1.5 ? "ratio-bad" : "");
+    html += `<tr>
+      <td><span class="swatch" style="background:${CHANNEL_COLORS[r.channel]}"></span>${r.channel}</td>
+      <td class="num">${signups[r.channel] ?? "-"}</td>
+      <td class="num">${act[r.channel]!==undefined ? fmtPct(act[r.channel]) : "-"}</td>
+      <td class="num">${churn[r.channel]!==undefined ? fmtPct(churn[r.channel]) : "-"}</td>
+      <td class="num ${ratioClass}">${r.ltv_cac_ratio.toFixed(2)}x</td>
+    </tr>`;
+  });
+  html += `</tbody>`;
+  document.getElementById("channelTable").innerHTML = html;
+}
+
+renderKPIs();
+renderFunnel();
+renderActivityChart();
+renderCohortHeatmap();
+renderChannelSection();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+channel,total_subscriptions,churned,churn_rate
+Email,4,1,0.25
+Organic,38,4,0.1053
+Paid Search,22,1,0.0455
+Referral,29,1,0.0345
+Paid Social,16,0,0.0
